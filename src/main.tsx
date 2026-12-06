@@ -33,6 +33,9 @@ if (clarityProjectId) {
   clarity.init(clarityProjectId);
 }
 
+// iOS Safari applies :active (the press feedback in global.css) only when a touch listener exists.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 if (isValidSentryDsn(sentryDsn)) {
   void import("@sentry/react").then((Sentry) => {
     Sentry.init({
@@ -50,6 +53,22 @@ if (import.meta.env.DEV && window.location.pathname === "/dev/recommendation-pre
     root.render(
       <StrictMode>
         <DevRecommendationPreviewApp />
+      </StrictMode>,
+    );
+  });
+} else if (import.meta.env.DEV && window.location.pathname === "/dev/library-photo-preview") {
+  void import("@/dev/DevLibraryPhotoPreviewApp").then(({ default: DevLibraryPhotoPreviewApp }) => {
+    root.render(
+      <StrictMode>
+        <DevLibraryPhotoPreviewApp />
+      </StrictMode>,
+    );
+  });
+} else if (import.meta.env.DEV && window.location.pathname === "/dev/chat-preview") {
+  void import("@/dev/DevChatPreviewApp").then(({ default: DevChatPreviewApp }) => {
+    root.render(
+      <StrictMode>
+        <DevChatPreviewApp />
       </StrictMode>,
     );
   });

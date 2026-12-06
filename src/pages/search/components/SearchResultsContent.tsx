@@ -1,31 +1,45 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 
+import { QuickAddToCartButton } from "@/features/cart/components/QuickAddToCartButton";
+import { displayBookTitle } from "@/common/lib/bookTitle";
 import { BookCover } from "@/common/components/BookCover";
+import { useCoverLinkClick } from "@/common/lib/coverTransition";
 import { ProductAvailabilityBadge } from "@/common/components/ProductAvailabilityBadge";
 import { RetryButton } from "@/common/components/RetryButton";
 import { Toast } from "@/common/components/Toast";
+import { useAuth } from "@/features/auth/context/useAuth";
+import { LibraryOwnedMark } from "@/features/library/components/LibraryOwnedMark";
+import { useLibraryIndex } from "@/features/library/lib/libraryIndex";
 import type { BookSearchItem } from "@/features/search/types/bookSearch";
 import type { SearchResultState } from "@/pages/search/types/search";
 
 const priceFormatter = new Intl.NumberFormat("ko-KR");
 const SKELETON_COUNT = 12;
 
-function SearchResultCard({ item }: { item: BookSearchItem }) {
+function SearchResultCard({ item, priority }: { item: BookSearchItem; priority: boolean }) {
+  const onCoverLinkClick = useCoverLinkClick();
   const card = (
     <article className="flex min-w-0 flex-col gap-1">
-      <BookCover
-        alt=""
-        fallbackTitle={item.title}
-        radius="cover"
-        thumbnailUrl={item.coverUrl}
-      />
+      <div className="book-lift-cover rounded-cover">
+        <BookCover
+          alt=""
+          fallbackTitle={item.title}
+          priority={priority}
+          radius="cover"
+          thumbnailUrl={item.coverUrl}
+        />
+      </div>
       <h2 className="mt-1.5 line-clamp-2 min-h-10 type-body-small font-semibold text-text-primary">
-        {item.title}
+        {displayBookTitle(item.title)}
       </h2>
       <p className="truncate type-caption text-text-tertiary">
         {item.author ?? "저자 정보 없음"}
       </p>
+      {/* Same-title editions only differ by publisher in this list, so it gets its own line (FE #194). */}
+      {item.publisher ? (
+        <p className="truncate type-caption text-text-tertiary">{item.publisher}</p>
+      ) : null}
       {item.price !== null ? (
         <p className="type-body-small font-semibold tabular-nums text-text-primary">
           {priceFormatter.format(item.price)}원
@@ -41,8 +55,11 @@ function SearchResultCard({ item }: { item: BookSearchItem }) {
 
   return (
     <Link
-      aria-label={`${item.title} 상세 보기`}
-      className="block rounded-cover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      aria-label={`${displayBookTitle(item.title)} 상세 보기`}
+      className="book-lift block rounded-cover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      onClick={(event) =>
+        onCoverLinkClick(event, `/products/${item.productId}`, { thumbnailUrl: item.coverUrl, title: item.title })
+      }
       to={`/products/${item.productId}`}
     >
       {card}
@@ -62,6 +79,8 @@ export function SearchResultsContent({
   state,
 }: SearchResultsContentProps) {
   const loadMoreButtonRef = useRef<HTMLButtonElement>(null);
+  const { status } = useAuth();
+  const libraryIndex = useLibraryIndex(status === "authenticated");
   const isLoadingMore =
     state.kind === "ready" && state.paginationStatus === "loadingMore";
   const hasLoadMoreError =
@@ -148,9 +167,19 @@ export function SearchResultsContent({
         aria-label="검색된 도서 목록"
         className="grid grid-cols-3 gap-x-3 gap-y-8"
       >
-        {state.items.map((item) => (
+        {state.items.map((item, index) => (
           <li className="min-w-0" key={item.bookId}>
-            <SearchResultCard item={item} />
+            <SearchResultCard item={item} priority={index < 3} />
+            {libraryIndex?.bookIds.has(item.bookId) ? (
+              <div className="mt-1">
+                <LibraryOwnedMark />
+              </div>
+            ) : null}
+            {item.productId !== null && item.inStock ? (
+              <div className="mt-2">
+                <QuickAddToCartButton productId={item.productId} thumbnailUrl={item.coverUrl} title={item.title} />
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

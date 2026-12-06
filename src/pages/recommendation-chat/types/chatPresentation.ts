@@ -1,6 +1,20 @@
+import type { AgentButton, AgentCheckout } from "@/features/recommendation/types/recommendationChat";
+
+export interface ChatCheckout {
+  benefits: AgentCheckout | null;
+  executionId: number;
+  label: string;
+}
+
 export type ChatPresentationStatus = "idle" | "sending" | "error";
 
-export type ChatErrorReason = "invalid-request" | "busy" | "timeout" | "error";
+export type ChatErrorReason =
+  | "busy"
+  | "error"
+  | "in-progress"
+  | "interrupted"
+  | "invalid-request"
+  | "timeout";
 
 export interface RecommendationCardViewModel {
   author: string | null;
@@ -49,15 +63,19 @@ export type ChatPresentationMessage =
       role: "user";
     }
   | {
-      agentButtons?: Array<{
-        action: string;
-        label: string;
-        proposalId: number | null;
-        target: string | null;
-      }>;
+      agentButtons?: AgentButton[];
+      checkout?: ChatCheckout;
       content: string;
       executionStatus?: ProposalExecutionStatus;
+      // Question shown under the cards, without the answer option lines.
+      followup?: string;
       id: string;
+      // Arrived in this screen (not restored history), so its text and cards animate in.
+      isLive?: boolean;
+      // Text streamed before the final reply; cards and buttons arrive only with the final reply.
+      isPending?: boolean;
+      // Answer options from the followup lines; tapping one sends its text.
+      options?: string[];
       proposal?: CartProposalViewModel;
       recommendations?: RecommendationCardViewModel[];
       role: "assistant";

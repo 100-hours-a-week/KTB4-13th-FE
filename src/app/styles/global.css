@@ -35,6 +35,27 @@
   --radius-control: 0.625rem;
   --radius-panel: 0.875rem;
   --aspect-mobile-shell: 9 / 19.5;
+
+  /* Motion curves. Tailwind exposes these as ease-standard / ease-emphasized. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/*
+ * Motion lengths, shortest first. Feedback for a touch stays near 100ms; things entering take
+ * a little longer than things leaving (NN/g: most UI motion 100-500ms).
+ */
+:root {
+  --duration-press: 100ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-enter: 320ms;
+  --duration-exit: 220ms;
+  --press-scale: 0.97;
+  --press-scale-large: 0.985;
+  --lift-distance: -4px;
+  --lift-shadow: 0 16px 26px -14px rgba(36, 33, 31, 0.5);
 }
 
 @layer base {
@@ -173,26 +194,24 @@
 }
 
 .cart-icon-bump {
-  animation: cart-bump 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: cart-bump 420ms var(--ease-overshoot);
   transform-origin: center;
 }
 
 @keyframes recommendation-info-enter {
   from {
     opacity: 0;
-    filter: blur(4px);
     transform: translateY(10px);
   }
 
   to {
     opacity: 1;
-    filter: blur(0);
     transform: translateY(0);
   }
 }
 
 .recommendation-info-enter {
-  animation: recommendation-info-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: recommendation-info-enter var(--duration-fast) var(--ease-emphasized) both;
 }
 
 @keyframes ai-search-highlight {
@@ -245,22 +264,6 @@
   opacity: 1;
 }
 
-.rank-number {
-  font-family: var(--font-sans);
-  font-size: 4rem;
-  font-style: italic;
-  font-weight: 800;
-  line-height: 0.86;
-  letter-spacing: -0.13em;
-  transform: skewX(-8deg);
-  transform-origin: center;
-}
-
-.rank-number-double {
-  font-size: 2.5rem;
-  letter-spacing: -0.14em;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cart-icon-bump,
   .recommendation-info-enter {
@@ -286,7 +289,7 @@
 }
 
 .chat-message-enter {
-  animation: chat-message-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chat-message-enter 220ms var(--ease-emphasized) both;
 }
 
 @keyframes chat-typing-dot {
@@ -311,5 +314,730 @@
   .chat-message-enter,
   .chat-typing-dot {
     animation: none;
+  }
+}
+
+/* 북적이 (BookjeogiCharacter). Moves are in SVG units (viewBox 200): 1 unit is 0.16px at the 32px chat avatar
+   and 0.28px at the 56px welcome avatar, so anything under ~12 units is too small to see on a phone. */
+.bookjeogi {
+  overflow: visible;
+}
+
+.bookjeogi-body,
+.bookjeogi-tuft-left,
+.bookjeogi-tuft-right,
+.bookjeogi-wing-left,
+.bookjeogi-wing-right,
+.bookjeogi-gaze,
+.bookjeogi-eye,
+.bookjeogi-beak,
+.bookjeogi-ground,
+.bookjeogi-back,
+.bookjeogi-face,
+.bookjeogi-nose {
+  transform-box: fill-box;
+}
+
+.bookjeogi-ground {
+  transform-origin: 50% 50%;
+}
+
+.bookjeogi-body {
+  transform-origin: 50% 100%;
+}
+
+.bookjeogi-tuft-left {
+  transform-origin: 95% 90%;
+}
+
+.bookjeogi-tuft-right {
+  transform-origin: 5% 90%;
+}
+
+.bookjeogi-wing-left {
+  transform-origin: 85% 5%;
+}
+
+.bookjeogi-wing-right {
+  transform-origin: 15% 5%;
+}
+
+.bookjeogi-eye {
+  transform-origin: 50% 50%;
+}
+
+.bookjeogi-beak {
+  transform-origin: 50% 0%;
+}
+
+/* Idle: a slow float with a slight sway, about 3px at the welcome size. */
+@keyframes bookjeogi-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  25% {
+    transform: translateY(-7px) rotate(-3deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(0);
+  }
+
+  75% {
+    transform: translateY(-7px) rotate(3deg);
+  }
+}
+
+/* Idle: now and then a slow glance left, then right, holding the front in between. The head is layered and the nearer
+   a layer is, the further it moves (tufts against, face 5, eyes 7, beak 8), so the head turns instead of sliding.
+   The eyes barely move on their own: big eye-only moves read as eerie. */
+@keyframes bookjeogi-look-back {
+  0%,
+  20%,
+  42%,
+  58%,
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  26%,
+  36% {
+    transform: translate(3px, 0px);
+  }
+
+  64%,
+  74% {
+    transform: translate(-3px, 0px);
+  }
+}
+
+@keyframes bookjeogi-look-face {
+  0%,
+  20%,
+  42%,
+  58%,
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  26%,
+  36% {
+    transform: translate(-5px, 0px);
+  }
+
+  64%,
+  74% {
+    transform: translate(5px, 0px);
+  }
+}
+
+@keyframes bookjeogi-look-gaze {
+  0%,
+  20%,
+  42%,
+  58%,
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  26%,
+  36% {
+    transform: translate(-2px, 0px);
+  }
+
+  64%,
+  74% {
+    transform: translate(2px, 0px);
+  }
+}
+
+@keyframes bookjeogi-look-nose {
+  0%,
+  20%,
+  42%,
+  58%,
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+
+  26%,
+  36% {
+    transform: translate(-3px, 0px);
+  }
+
+  64%,
+  74% {
+    transform: translate(3px, 0px);
+  }
+}
+
+@keyframes bookjeogi-sway-left {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+
+  70% {
+    transform: rotate(20deg);
+  }
+
+  82% {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes bookjeogi-sway-right {
+  0%,
+  62%,
+  100% {
+    transform: rotate(0);
+  }
+
+  72% {
+    transform: rotate(-20deg);
+  }
+
+  84% {
+    transform: rotate(6deg);
+  }
+}
+
+/* Welcome: raises a wing and waves hello. */
+@keyframes bookjeogi-wave-hello {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  15%,
+  45%,
+  75% {
+    transform: rotate(-55deg);
+  }
+
+  30%,
+  60% {
+    transform: rotate(-30deg);
+  }
+}
+
+/* Thinking: bobs and tilts from one side of the shelf to the other. */
+@keyframes bookjeogi-ponder {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-7deg);
+  }
+
+  25%,
+  75% {
+    transform: translateY(-20px) rotate(0);
+  }
+
+  50% {
+    transform: translateY(0) rotate(7deg);
+  }
+}
+
+/* Thinking: the head turns slowly from one end of a shelf to the other and holds, with the same layering. */
+@keyframes bookjeogi-scan-back {
+  0%,
+  30%,
+  100% {
+    transform: translate(3px, 0px);
+  }
+
+  50%,
+  80% {
+    transform: translate(-3px, 0px);
+  }
+}
+
+@keyframes bookjeogi-scan-face {
+  0%,
+  30%,
+  100% {
+    transform: translate(-5px, 0px);
+  }
+
+  50%,
+  80% {
+    transform: translate(5px, 0px);
+  }
+}
+
+@keyframes bookjeogi-scan-gaze {
+  0%,
+  30%,
+  100% {
+    transform: translate(-2px, -2px);
+  }
+
+  50%,
+  80% {
+    transform: translate(2px, -2px);
+  }
+}
+
+@keyframes bookjeogi-scan-nose {
+  0%,
+  30%,
+  100% {
+    transform: translate(-3px, 0px);
+  }
+
+  50%,
+  80% {
+    transform: translate(3px, 0px);
+  }
+}
+
+@keyframes bookjeogi-wave-left {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+
+  50% {
+    transform: rotate(24deg);
+  }
+}
+
+@keyframes bookjeogi-wave-right {
+  0%,
+  100% {
+    transform: rotate(-24deg);
+  }
+
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes bookjeogi-talk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+
+  50% {
+    transform: translateY(-14px) scale(1.02, 0.98);
+  }
+}
+
+@keyframes bookjeogi-beak {
+  from {
+    transform: scaleY(1);
+  }
+
+  to {
+    transform: scaleY(0.55);
+  }
+}
+
+/* A quick take-off (about 0.2s to the top), then a soft landing: about 10px at the chat avatar. */
+@keyframes bookjeogi-hop {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+
+  12% {
+    transform: translateY(4px) scale(1.1, 0.88);
+  }
+
+  34% {
+    transform: translateY(-64px) scale(0.94, 1.08);
+  }
+
+  70% {
+    transform: translateY(4px) scale(1.06, 0.94);
+  }
+
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes bookjeogi-lift-left {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  35% {
+    transform: rotate(45deg);
+  }
+}
+
+@keyframes bookjeogi-lift-right {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  35% {
+    transform: rotate(-45deg);
+  }
+}
+
+/* The ground shadow stays on the floor: smaller and fainter while 북적이 is up. */
+@keyframes bookjeogi-ground-float {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  25%,
+  75% {
+    transform: scale(0.93);
+    opacity: 0.85;
+  }
+
+  50% {
+    transform: scale(0.86);
+    opacity: 0.7;
+  }
+}
+
+@keyframes bookjeogi-ground-ponder {
+  0%,
+  50%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  25%,
+  75% {
+    transform: scale(0.86);
+    opacity: 0.7;
+  }
+}
+
+@keyframes bookjeogi-ground-talk {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(0.92);
+  }
+}
+
+@keyframes bookjeogi-ground-hop {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  12% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+
+  34% {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+
+  70% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+/* A blink is not motion across the screen, so it also runs when reduced motion is on. */
+.bookjeogi-eye {
+  transition: transform 70ms ease;
+}
+
+.bookjeogi[data-blink] .bookjeogi-eye {
+  transform: scaleY(0.1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-body {
+    animation: bookjeogi-float 3.2s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-ground {
+    animation: bookjeogi-ground-float 3.2s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-back {
+    animation: bookjeogi-look-back 11s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-face {
+    animation: bookjeogi-look-face 11s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-gaze {
+    animation: bookjeogi-look-gaze 11s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-nose {
+    animation: bookjeogi-look-nose 11s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-tuft-left {
+    animation: bookjeogi-sway-left 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi:is([data-mood="idle"], [data-mood="welcome"]) .bookjeogi-tuft-right {
+    animation: bookjeogi-sway-right 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="welcome"] .bookjeogi-wing-right {
+    animation: bookjeogi-wave-hello 1.6s ease-in-out 0.5s both;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-body {
+    animation: bookjeogi-ponder 1.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-ground {
+    animation: bookjeogi-ground-ponder 1.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-back {
+    animation: bookjeogi-scan-back 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-face {
+    animation: bookjeogi-scan-face 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-gaze {
+    animation: bookjeogi-scan-gaze 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-nose {
+    animation: bookjeogi-scan-nose 3.6s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-tuft-left {
+    animation: bookjeogi-wave-left 0.8s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="thinking"] .bookjeogi-tuft-right {
+    animation: bookjeogi-wave-right 0.8s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="talking"] .bookjeogi-body {
+    animation: bookjeogi-talk 0.4s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="talking"] .bookjeogi-ground {
+    animation: bookjeogi-ground-talk 0.4s ease-in-out infinite;
+  }
+
+  .bookjeogi[data-mood="talking"] .bookjeogi-beak {
+    animation: bookjeogi-beak 0.2s ease-in-out infinite alternate;
+  }
+
+  /* After the hop the float of idle takes over. */
+  .bookjeogi[data-mood="presenting"] .bookjeogi-body {
+    animation:
+      bookjeogi-hop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both,
+      bookjeogi-float 3.2s ease-in-out 0.6s infinite;
+  }
+
+  .bookjeogi[data-mood="presenting"] .bookjeogi-ground {
+    animation:
+      bookjeogi-ground-hop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both,
+      bookjeogi-ground-float 3.2s ease-in-out 0.6s infinite;
+  }
+
+  .bookjeogi[data-mood="presenting"] .bookjeogi-wing-left {
+    animation: bookjeogi-lift-left 0.6s ease-out both;
+  }
+
+  .bookjeogi[data-mood="presenting"] .bookjeogi-wing-right {
+    animation: bookjeogi-lift-right 0.6s ease-out both;
+  }
+
+  /* A tap on the welcome 북적이: one hop with both wings up, whatever it was doing. */
+  .bookjeogi[data-poke] .bookjeogi-body {
+    animation: bookjeogi-hop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+
+  .bookjeogi[data-poke] .bookjeogi-ground {
+    animation: bookjeogi-ground-hop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+
+  .bookjeogi[data-poke] .bookjeogi-wing-left {
+    animation: bookjeogi-lift-left 0.6s ease-out both;
+  }
+
+  .bookjeogi[data-poke] .bookjeogi-wing-right {
+    animation: bookjeogi-lift-right 0.6s ease-out both;
+  }
+}
+
+@keyframes photo-scan-line {
+  from {
+    top: 6%;
+  }
+
+  to {
+    top: 94%;
+  }
+}
+
+.photo-scan-line {
+  top: 50%;
+  animation: photo-scan-line 2.6s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-scan-line {
+    animation: none;
+  }
+}
+
+/*
+ * Press feedback for every button and link block. Unlayered on purpose: it must keep the
+ * scale transition even where a Tailwind transition-colors utility sets transition-property,
+ * so it repeats the colour properties those utilities animate.
+ * Inline text links are not scaled (transforms skip inline boxes). Opt out with data-press="none".
+ */
+:where(button, a[href], [role="button"], summary):not(:disabled):not([data-press="none"]) {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: color, background-color, border-color, outline-color, box-shadow, opacity,
+    scale;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-standard);
+}
+
+:where(button, [role="button"], summary):not(:disabled):not([data-press="none"]):active {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-press);
+}
+
+/* Links here are mostly whole cards or list rows, so they give a smaller squeeze. */
+:where(a[href]):not([data-press="none"]):active {
+  scale: var(--press-scale-large);
+  transition-duration: var(--duration-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a[href], [role="button"], summary):not(:disabled):not([data-press="none"]):active {
+    scale: none;
+    opacity: 0.72;
+  }
+}
+
+/*
+ * Mouse-only responses for book covers. A tap on a phone also reports :hover and leaves it on,
+ * so these never apply to touch. Put .book-lift on the link or button and .book-lift-cover on
+ * the cover box inside it (not on the link: the press rule above owns the link's transition).
+ */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .book-lift-cover {
+    transition:
+      translate var(--duration-base) var(--ease-emphasized),
+      box-shadow var(--duration-base) var(--ease-standard);
+  }
+
+  .book-lift:hover .book-lift-cover {
+    translate: 0 var(--lift-distance);
+    box-shadow: var(--lift-shadow);
+  }
+
+  /* While the home wheel is being dragged the cover under the cursor keeps changing. */
+  [data-dragging] .book-lift:hover .book-lift-cover {
+    translate: none;
+  }
+
+  /* Leans toward the mouse; tiltTowardMouse (common/lib/mouseTilt) sets the angles. Quick while following, slower to settle. */
+  .mouse-tilt {
+    transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+      translateY(var(--tilt-lift, 0px));
+    transition: transform var(--duration-enter) var(--ease-emphasized);
+  }
+
+  .mouse-tilt[data-tilting] {
+    transition-duration: var(--duration-fast);
+  }
+}
+
+@keyframes cart-added-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cart-added-enter {
+  animation: cart-added-enter var(--duration-enter) var(--ease-emphasized) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-added-enter {
+    animation: none;
+  }
+}
+
+/* Request progress bar: creeps towards 85% while waiting, then fills and fades when done. */
+@keyframes request-progress-creep {
+  from {
+    width: 8%;
+  }
+
+  to {
+    width: 85%;
+  }
+}
+
+.request-progress {
+  width: 85%;
+  animation: request-progress-creep 6s var(--ease-emphasized) both;
+}
+
+.request-progress-done {
+  width: 100%;
+  opacity: 0;
+  animation: none;
+  transition:
+    width var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-exit) var(--ease-standard) 80ms;
+}
+
+/* Cover view transition: the tapped cover grows into the detail cover, the rest cross-fades quickly. */
+::view-transition-group(book-cover) {
+  animation-duration: var(--duration-enter);
+  animation-timing-function: var(--ease-emphasized);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--duration-fast);
+}
+
+@keyframes bookjeogi-peek-in {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bookjeogi-peek {
+    animation: bookjeogi-peek-in var(--duration-enter) var(--ease-emphasized) both;
   }
 }

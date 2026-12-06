@@ -8,6 +8,7 @@ import {
   fetchChatSessions,
   fetchCartProposal,
   sendSessionMessage,
+  type SendSessionMessageInput,
 } from "@/features/recommendation/api/recommendationSessionApi";
 import { fetchProductDetail } from "@/features/product/api/productDetailApi";
 import type {
@@ -17,27 +18,54 @@ import type {
   SessionChatReply,
 } from "@/features/recommendation/types/recommendationChat";
 import type {
+  ChatCheckout,
   ChatPresentationMessage,
   ChatPresentationStatus,
   CartProposalViewModel,
   ProposalExecutionStatus,
 } from "@/pages/recommendation-chat/types/chatPresentation";
-import { MAX_CHAT_MESSAGE_LENGTH } from "@/pages/recommendation-chat/lib/chatMessage";
+import { MAX_CHAT_MESSAGE_LENGTH } from "@/features/recommendation/lib/chatMessage";
+import { splitFollowup } from "@/pages/recommendation-chat/lib/followupOptions";
 
 const DECLINED_PROPOSALS_STORAGE_KEY = "bookjeok-chat-declined-proposals";
+// Waits before re-asking with the same key while the server may still be answering (about 26 seconds in total).
+const RECOVERY_DELAYS_MS = [1000, 2000, 3000, 4000, 4000, 4000, 4000, 4000];
 
-function replyContent(reply: SessionChatReply) {
-  return reply.followup ? `${reply.reply}\n\n${reply.followup}` : reply.reply;
+function wait(milliseconds: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, milliseconds);
+  });
+}
+
+function isRecoverable(reason: string) {
+  return reason === "in-progress" || reason === "interrupted";
 }
 
 function toAssistantMessage(
   id: string,
   reply: SessionChatReply,
-): ChatPresentationMessage {
+): Extract<ChatPresentationMessage, { role: "assistant" }> {
   const executionStatus = reply.execution?.status;
+  const executionId = reply.execution?.executionId;
+  const checkoutButton = reply.buttons.find(
+    (button) => button.action === "navigate" && button.target === "ORDER-001",
+  );
+  const hasCheckout =
+    reply.route === "shop" &&
+    executionStatus === "applied" &&
+    typeof executionId === "number" &&
+    Number.isSafeInteger(executionId) &&
+    executionId > 0 &&
+    checkoutButton !== undefined;
+
+  const followup = splitFollowup(reply.followup);
+
   return {
     agentButtons: reply.buttons,
-    content: replyContent(reply),
+    checkout: hasCheckout
+      ? { benefits: reply.checkout, executionId, label: checkoutButton.label }
+      : undefined,
+    content: reply.reply,
     executionStatus:
       executionStatus === "rejected"
         ? "rejected"
@@ -46,7 +74,9 @@ function toAssistantMessage(
           : reply.buttons.some((button) => button.action === "confirm_selection")
             ? "pending"
             : undefined,
+    followup: followup.text ?? undefined,
     id,
+    options: followup.options,
     recommendations: reply.cards.map((card) => ({
       author: card.author,
       coverImageUrl: card.coverImageUrl,
@@ -138,13 +168,17 @@ function toHistoryMessages(
         role: "user" as const,
       };
     }
-    return message.response
-      ? toAssistantMessage(`history-${message.id}`, message.response)
-      : {
-          content: message.text,
-          id: `history-${message.id}`,
-          role: "assistant" as const,
-        };
+    if (message.response) {
+      return toAssistantMessage(`history-${message.id}`, message.response);
+    }
+    // The stored line is reply + followup; option lines become options instead of plain text.
+    const stored = splitFollowup(message.text);
+    return {
+      content: stored.text ?? "",
+      id: `history-${message.id}`,
+      options: stored.options,
+      role: "assistant" as const,
+    };
   });
 }
 
@@ -175,6 +209,7 @@ async function restoreProposalStatuses(
 export function useRecommendationChat(
   initialSessionId: number | null,
   onSessionChange: (sessionId: number | null) => void,
+  onCheckout: (checkout: ChatCheckout) => void,
 ) {
   const [messages, setMessages] = useState<ChatPresentationMessage[]>([]);
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
@@ -190,6 +225,8 @@ export function useRecommendationChat(
   const isSendingRef = useRef(false);
   const executingProposalIdsRef = useRef(new Set<number>());
   const proposalIdempotencyKeysRef = useRef(new Map<number, string>());
+  // Kept per user message while its outcome is unknown, so a retry cannot apply a cart change twice.
+  const unresolvedSendsRef = useRef(new Map<string, SendSessionMessageInput>());
   const nextMessageIdRef = useRef(1);
   const skipHistorySessionIdRef = useRef<number | null>(null);
 
@@ -308,23 +345,60 @@ export function useRecommendationChat(
       void loadSessions();
     }
 
-    const result = await sendSessionMessage(
-      activeSessionId,
+    const targetSessionId = activeSessionId;
+    const input = unresolvedSendsRef.current.get(messageId) ?? {
+      excludeBookIds: [...shownBookIdsRef.current],
+      idempotencyKey: crypto.randomUUID(),
       message,
-      shownBookIdsRef.current,
-    );
+    };
+    unresolvedSendsRef.current.set(messageId, input);
+    const assistantMessageId = createMessageId("assistant");
+    const showDraft = (content: string) => {
+      setMessages((current) =>
+        current.some((item) => item.id === assistantMessageId)
+          ? current.map((item) =>
+              item.role === "assistant" && item.id === assistantMessageId
+                ? { ...item, content }
+                : item,
+            )
+          : [
+              ...current,
+              { content, id: assistantMessageId, isLive: true, isPending: true, role: "assistant" },
+            ],
+      );
+    };
+    const sendAttempt = () => {
+      // A resumed attempt streams the reply again from the start.
+      let draft = "";
+      return sendSessionMessage(targetSessionId, input, (text) => {
+        draft += text;
+        showDraft(draft);
+      });
+    };
+
+    let result = await sendAttempt();
+    for (const delay of RECOVERY_DELAYS_MS) {
+      if (result.ok || !isRecoverable(result.reason)) break;
+      await wait(delay);
+      result = await sendAttempt();
+    }
     isSendingRef.current = false;
     if (!result.ok) {
+      const { reason } = result;
+      // A definite failure is replayed for the same key, so the next retry starts a new request.
+      if (!isRecoverable(reason)) unresolvedSendsRef.current.delete(messageId);
       setMessages((current) =>
-        current.map((item) =>
-          item.role === "user" && item.id === messageId
-            ? { ...item, errorReason: result.reason }
-            : item,
-        ),
+        current.flatMap((item) => {
+          if (item.id === assistantMessageId) return [];
+          return item.role === "user" && item.id === messageId
+            ? [{ ...item, errorReason: reason }]
+            : [item];
+        }),
       );
       setStatus("error");
       return;
     }
+    unresolvedSendsRef.current.delete(messageId);
 
     shownBookIdsRef.current = [
       ...new Set([
@@ -335,16 +409,24 @@ export function useRecommendationChat(
     if (result.data.execution?.status === "applied") {
       notifyCartChanged({ animate: true });
     }
-    const assistantMessage = toAssistantMessage(
-      createMessageId("assistant"),
-      result.data,
-    );
+    const assistantMessage = {
+      ...toAssistantMessage(assistantMessageId, result.data),
+      isLive: true,
+    };
     const [restoredAssistantMessage] = await restoreProposalStatuses([
       assistantMessage,
     ]);
-    setMessages((current) => [...current, restoredAssistantMessage]);
+    // The final reply replaces the streamed draft, which may differ from it.
+    setMessages((current) =>
+      current.some((item) => item.id === assistantMessageId)
+        ? current.map((item) =>
+            item.id === assistantMessageId ? restoredAssistantMessage : item,
+          )
+        : [...current, restoredAssistantMessage],
+    );
     setStatus("idle");
     void loadSessions();
+    if (assistantMessage.checkout) onCheckout(assistantMessage.checkout);
   };
 
   const sendMessage = (content: string) => {

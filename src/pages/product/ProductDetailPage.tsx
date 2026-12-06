@@ -7,9 +7,11 @@ import {
 } from "react-router-dom";
 
 import { RetryButton } from "@/common/components/RetryButton";
+import { readCoverPreview } from "@/common/lib/coverTransition";
 import { Toast } from "@/common/components/Toast";
 import { useTransientNotice } from "@/common/hooks/useTransientNotice";
 import { addCartItem } from "@/features/cart/api/cartApi";
+import { CartAddedNotice, type CartAddedItem } from "@/features/cart/components/CartAddedNotice";
 import { notifyCartChanged } from "@/features/cart/lib/cartEvents";
 import { LoginRequiredDialog } from "@/features/auth/components/LoginRequiredDialog";
 import { useAuth } from "@/features/auth/context/useAuth";
@@ -42,6 +44,8 @@ export function ProductDetailPage() {
   const navigate = useNavigate();
   const { status: authStatus } = useAuth();
   const { notice, showNotice } = useTransientNotice();
+  // Longer than a plain notice: it carries a "장바구니 보기" link someone may want to reach.
+  const { notice: addedItem, showNotice: showAddedItem } = useTransientNotice<CartAddedItem>(3_500);
   const { retry, state } = useProductDetail(productId);
   const recommendationReason = useRecommendationCardReason(
     recommendationCardId,
@@ -98,7 +102,8 @@ export function ProductDetailPage() {
 
     if (await addProductToCart(product.productId, "cart")) {
       notifyCartChanged({ animate: true });
-      showNotice("장바구니에 담았어요.");
+      showNotice(null);
+      showAddedItem({ thumbnailUrl: product.thumbnailUrl, title: product.itemName });
     }
   };
 
@@ -145,7 +150,9 @@ export function ProductDetailPage() {
       />
 
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        {state.kind === "loading" ? <ProductDetailSkeleton /> : null}
+        {state.kind === "loading" ? (
+          <ProductDetailSkeleton coverPreview={readCoverPreview(location.state)} />
+        ) : null}
 
         {state.kind === "not-found" ? (
           <section className="page-content flex min-h-64 flex-col items-center justify-center gap-2 py-12 text-center">
@@ -193,6 +200,10 @@ export function ProductDetailPage() {
           }`}
         >
           <Toast>{notice}</Toast>
+        </div>
+      ) : addedItem ? (
+        <div className="page-content pointer-events-none absolute inset-x-0 bottom-24 z-10">
+          <CartAddedNotice item={addedItem} />
         </div>
       ) : null}
 

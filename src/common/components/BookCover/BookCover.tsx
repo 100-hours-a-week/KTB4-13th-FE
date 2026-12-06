@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { memo, useState } from "react";
+
+import { displayBookTitle } from "@/common/lib/bookTitle";
+import { isBlankCover, mayBeBlankCover } from "@/common/lib/blankCover";
 
 interface BookCoverProps {
   // Empty when adjacent text already names the book.
@@ -7,6 +10,7 @@ interface BookCoverProps {
   fallbackTitle: string;
   radius?: "control" | "cover";
   thumbnailUrl: string | null;
+  priority?: boolean;
 }
 
 const COVER_RADIUS_CLASS_NAMES = {
@@ -31,29 +35,43 @@ function getFallbackCoverTone(title: string) {
   return FALLBACK_COVER_TONES[titleHash % FALLBACK_COVER_TONES.length];
 }
 
-export function BookCover({
+export const BookCover = memo(function BookCover({
   alt,
   fallbackTitle,
   radius = "control",
+  priority = false,
   thumbnailUrl,
 }: BookCoverProps) {
   // Compared with the current URL so a new thumbnailUrl loads again instead of inheriting the previous result.
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  // A cover that may be the library's blank logo stays invisible until it has loaded and been checked.
+  const [checkedUrl, setCheckedUrl] = useState<string | null>(null);
   const imageUrl = thumbnailUrl?.trim() ?? "";
   const radiusClassName = COVER_RADIUS_CLASS_NAMES[radius];
 
   if (imageUrl && imageUrl !== failedUrl) {
+    const isUnchecked = mayBeBlankCover(imageUrl) && imageUrl !== checkedUrl;
+
     return (
       <div
         className={`aspect-[3/4] w-full overflow-hidden border border-border bg-muted ${radiusClassName}`}
+        data-book-cover=""
       >
         <img
           alt={alt}
-          className={`size-full object-cover ${imageUrl === loadedUrl ? "" : "opacity-0"}`}
-          loading="lazy"
+          className={`size-full object-cover ${isUnchecked ? "opacity-0" : ""}`}
+          decoding="async"
+          fetchPriority={priority ? "high" : "auto"}
+          loading={priority ? "eager" : "lazy"}
           onError={() => setFailedUrl(imageUrl)}
-          onLoad={() => setLoadedUrl(imageUrl)}
+          onLoad={(event) => {
+            if (!mayBeBlankCover(imageUrl)) return;
+            if (isBlankCover(imageUrl, event.currentTarget)) {
+              setFailedUrl(imageUrl);
+            } else {
+              setCheckedUrl(imageUrl);
+            }
+          }}
           src={imageUrl}
         />
       </div>
@@ -67,6 +85,7 @@ export function BookCover({
       aria-hidden={alt ? undefined : true}
       aria-label={alt || undefined}
       className={`@container relative aspect-[3/4] w-full overflow-hidden border border-border ${radiusClassName} ${fallbackTone.cover}`}
+      data-book-cover=""
       role={alt ? "img" : undefined}
     >
       <span
@@ -78,7 +97,7 @@ export function BookCover({
         className="flex h-full flex-col justify-between pb-2 pl-4 pr-2.5 pt-4"
       >
         <span className="line-clamp-3 break-words break-keep type-caption font-semibold leading-snug">
-          {fallbackTitle}
+          {displayBookTitle(fallbackTitle)}
         </span>
         <span
           className={`hidden self-end text-[0.625rem] tracking-wide @[6rem]:block ${fallbackTone.publisher}`}
@@ -88,4 +107,4 @@ export function BookCover({
       </span>
     </div>
   );
-}
+});

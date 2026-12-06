@@ -1,11 +1,16 @@
 export {
   ArrowLeftIcon,
   BellIcon,
+  BookOpenIcon,
   CameraIcon,
   CartIcon,
+  ChevronDownIcon,
   HistoryIcon,
   HomeIcon,
+  InfoIcon,
+  PlusIcon,
   SearchIcon,
   SparkleIcon,
+  TagIcon,
   UserIcon,
 } from "@/common/components/AppIcons/AppIcons";

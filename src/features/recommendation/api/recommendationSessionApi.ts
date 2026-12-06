@@ -1,9 +1,11 @@
 import { parseApiResponse } from "@/common/api/apiResponse";
+import { isEventStreamResponse, readServerSentEvents } from "@/common/api/eventStream";
 import { fetchWithAuth } from "@/features/auth/lib/httpClient";
 import type {
-  AgentCartProposal,
-  AgentCartProposalItem,
   AgentButton,
+  AgentCartChangeItem,
+  AgentCartProposal,
+  AgentCheckout,
   AgentExecution,
   ChatHistoryMessage,
   ChatSessionSummary,
@@ -11,7 +13,18 @@ import type {
   SessionChatReply,
 } from "@/features/recommendation/types/recommendationChat";
 
+const HISTORY_PAGE_SIZE = 100;
+
 type ApiFailure = { ok: false; reason: "invalid-request" | "busy" | "timeout" | "error" };
+
+// "in-progress" and "interrupted" mean the server may still finish this request, so retry with the same key.
+type SendFailure = { ok: false; reason: ApiFailure["reason"] | "in-progress" | "interrupted" };
+
+export interface SendSessionMessageInput {
+  excludeBookIds: number[];
+  idempotencyKey: string;
+  message: string;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -51,7 +64,7 @@ function parseExecution(value: unknown): AgentExecution | null | undefined {
   return { executionId: value.executionId ?? null, proposalId: value.proposalId ?? null, rejectionCode: value.rejectionCode ?? null, status: value.status };
 }
 
-function parseProposalItem(value: unknown): AgentCartProposalItem | null {
+function parseCartChangeItem(value: unknown): AgentCartChangeItem | null {
   if (
     !isRecord(value) ||
     typeof value.productId !== "number" ||
@@ -87,8 +100,8 @@ function parseProposal(value: unknown): AgentCartProposal | null {
     return null;
   }
 
-  const items = value.items.map(parseProposalItem);
-  if (!items.every((item): item is AgentCartProposalItem => item !== null)) {
+  const items = value.items.map(parseCartChangeItem);
+  if (!items.every((item): item is AgentCartChangeItem => item !== null)) {
     return null;
   }
 
@@ -99,6 +112,21 @@ function parseProposal(value: unknown): AgentCartProposal | null {
     proposalId: value.proposalId,
     status: value.status,
   };
+}
+
+function parseCheckout(value: unknown): AgentCheckout | null {
+  if (!isRecord(value)) return null;
+  const { useOwnedCouponId, usePoint } = value;
+  if (
+    (useOwnedCouponId !== null &&
+      (typeof useOwnedCouponId !== "number" || !Number.isSafeInteger(useOwnedCouponId) || useOwnedCouponId <= 0)) ||
+    typeof usePoint !== "number" ||
+    !Number.isSafeInteger(usePoint) ||
+    usePoint < 0
+  ) {
+    return null;
+  }
+  return { useOwnedCouponId, usePoint };
 }
 
 function parseReply(value: unknown): SessionChatReply | null {
@@ -115,7 +143,15 @@ function parseReply(value: unknown): SessionChatReply | null {
   const execution = parseExecution(value.execution);
   if (!cards.every((card): card is RecommendationChatCard => card !== null) || execution === undefined) return null;
   const route = value.route === "recommend" || value.route === "shop" ? value.route : null;
-  return { buttons, cards, execution, followup: value.followup ?? null, reply: value.reply, route };
+  return {
+    buttons,
+    cards,
+    checkout: route === "shop" ? parseCheckout(value.checkout) : null,
+    execution,
+    followup: value.followup ?? null,
+    reply: value.reply,
+    route,
+  };
 }
 
 function failure(status: number): ApiFailure {
@@ -144,32 +180,141 @@ export async function fetchChatSessions(signal?: AbortSignal): Promise<{ data: C
   } catch { return { ok: false, reason: "error" }; }
 }
 
-export async function fetchChatHistory(sessionId: number, signal?: AbortSignal): Promise<{ data: ChatHistoryMessage[]; ok: true } | ApiFailure> {
+export async function fetchChatHistory(
+  sessionId: number,
+  signal?: AbortSignal,
+): Promise<{ data: ChatHistoryMessage[]; ok: true } | ApiFailure> {
+  const messages: ChatHistoryMessage[] = [];
+  let afterSequence = 0;
+
   try {
-    const result = await parseApiResponse(await fetchWithAuth(`/api/v1/recommend/chat/sessions/${sessionId}/messages?afterSequence=0&limit=100`, { signal }));
-    if (!result.ok) return failure(result.status);
-    if (!isRecord(result.data) || !Array.isArray(result.data.messages)) return { ok: false, reason: "error" };
-    const messages = result.data.messages.map((value): ChatHistoryMessage | null => {
-      if (!isRecord(value) || typeof value.id !== "number" || typeof value.sequence !== "number" || (value.role !== "user" && value.role !== "assistant") || typeof value.text !== "string" || typeof value.createdAt !== "string") return null;
-      const response = value.response === null || value.response === undefined ? null : parseReply(value.response);
-      if (value.response !== null && value.response !== undefined && response === null) return null;
-      return { createdAt: value.createdAt, id: value.id, response, role: value.role, sequence: value.sequence, text: value.text };
-    });
-    return messages.every((message): message is ChatHistoryMessage => message !== null) ? { data: messages, ok: true } : { ok: false, reason: "error" };
-  } catch { return { ok: false, reason: "error" }; }
+    while (!signal?.aborted) {
+      const result = await parseApiResponse(
+        await fetchWithAuth(
+          `/api/v1/recommend/chat/sessions/${sessionId}/messages?afterSequence=${afterSequence}&limit=${HISTORY_PAGE_SIZE}`,
+          { signal },
+        ),
+      );
+      if (!result.ok) return failure(result.status);
+      if (!isRecord(result.data) || !Array.isArray(result.data.messages)) {
+        return { ok: false, reason: "error" };
+      }
+
+      for (const value of result.data.messages) {
+        if (
+          !isRecord(value) ||
+          typeof value.id !== "number" ||
+          typeof value.sequence !== "number" ||
+          !Number.isSafeInteger(value.sequence) ||
+          value.sequence <= afterSequence ||
+          (value.role !== "user" && value.role !== "assistant") ||
+          typeof value.text !== "string" ||
+          typeof value.createdAt !== "string"
+        ) {
+          return { ok: false, reason: "error" };
+        }
+        const response = value.response == null ? null : parseReply(value.response);
+        if (value.response != null && response === null) return { ok: false, reason: "error" };
+        messages.push({
+          createdAt: value.createdAt,
+          id: value.id,
+          response,
+          role: value.role,
+          sequence: value.sequence,
+          text: value.text,
+        });
+        afterSequence = value.sequence;
+      }
+
+      if (result.data.messages.length < HISTORY_PAGE_SIZE) {
+        return { data: messages, ok: true };
+      }
+    }
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+  return { ok: false, reason: "error" };
 }
 
-export async function sendSessionMessage(sessionId: number, message: string, excludeBookIds: number[]): Promise<{ data: SessionChatReply; ok: true } | ApiFailure> {
+function sendFailure(status: number, code: string | undefined): SendFailure {
+  if (code === "CHAT_IN_PROGRESS") return { ok: false, reason: "in-progress" };
+  return failure(status);
+}
+
+// SSE error events carry only the error body, so the HTTP status is read from its code.
+function streamErrorFailure(data: unknown): SendFailure {
+  const code = isRecord(data) && typeof data.code === "string" ? data.code : undefined;
+  if (code === "CHAT_IN_PROGRESS") return { ok: false, reason: "in-progress" };
+  if (code === "E400") return { ok: false, reason: "invalid-request" };
+  if (code === "E429" || code === "E503") return { ok: false, reason: "busy" };
+  if (code === "E504") return { ok: false, reason: "timeout" };
+  return { ok: false, reason: "error" };
+}
+
+function parseEventData(data: string): unknown {
   try {
-    const result = await parseApiResponse(await fetchWithAuth(`/api/v1/recommend/chat/sessions/${sessionId}/messages`, {
-      body: JSON.stringify({ consented: false, excludeBookIds, idempotencyKey: crypto.randomUUID(), message }),
-      headers: { "Content-Type": "application/json" },
+    return JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+}
+
+async function readReplyStream(
+  body: ReadableStream<Uint8Array>,
+  onDelta: (text: string) => void,
+): Promise<{ data: SessionChatReply; ok: true } | SendFailure> {
+  for await (const event of readServerSentEvents(body)) {
+    const data = parseEventData(event.data);
+    if (event.event === "delta") {
+      if (isRecord(data) && typeof data.text === "string") onDelta(data.text);
+      continue;
+    }
+    if (event.event === "done") {
+      // done carries the same ApiResponse envelope as the JSON reply.
+      const reply = isRecord(data) && data.success === true ? parseReply(data.data) : null;
+      return reply ? { data: reply, ok: true } : { ok: false, reason: "error" };
+    }
+    if (event.event === "error") return streamErrorFailure(data);
+  }
+  return { ok: false, reason: "interrupted" };
+}
+
+// Sends one attempt; the caller reuses the same input and key to recover an interrupted attempt.
+export async function sendSessionMessage(
+  sessionId: number,
+  { excludeBookIds, idempotencyKey, message }: SendSessionMessageInput,
+  onDelta: (text: string) => void,
+): Promise<{ data: SessionChatReply; ok: true } | SendFailure> {
+  let response: Response;
+  try {
+    response = await fetchWithAuth(`/api/v1/recommend/chat/sessions/${sessionId}/messages`, {
+      body: JSON.stringify({ consented: false, excludeBookIds, idempotencyKey, message }),
+      // JSON stays acceptable so a backend without SSE, and errors raised before the stream starts, still answer.
+      headers: { Accept: "text/event-stream, application/json", "Content-Type": "application/json" },
       method: "POST",
-    }));
-    if (!result.ok) return failure(result.status);
+    });
+  } catch {
+    return { ok: false, reason: "interrupted" };
+  }
+
+  if (response.ok && isEventStreamResponse(response) && response.body) {
+    try {
+      return await readReplyStream(response.body, onDelta);
+    } catch {
+      return { ok: false, reason: "interrupted" };
+    }
+  }
+
+  try {
+    const result = await parseApiResponse(response);
+    // A 2xx reply whose body could not be read may still have been saved.
+    if (!result.ok && response.ok) return { ok: false, reason: "interrupted" };
+    if (!result.ok) return sendFailure(result.status, result.error?.code);
     const data = parseReply(result.data);
     return data ? { data, ok: true } : { ok: false, reason: "error" };
-  } catch { return { ok: false, reason: "error" }; }
+  } catch {
+    return { ok: false, reason: "interrupted" };
+  }
 }
 
 export async function confirmCartProposal(proposalId: number, idempotencyKey: string): Promise<{ data: AgentExecution; ok: true } | ApiFailure> {
@@ -183,6 +328,31 @@ export async function confirmCartProposal(proposalId: number, idempotencyKey: st
     if (!isRecord(result.data) || typeof result.data.executionId !== "number" || typeof result.data.proposalId !== "number" || typeof result.data.appliedAt !== "string") return { ok: false, reason: "error" };
     return { data: { executionId: result.data.executionId, proposalId: result.data.proposalId, rejectionCode: null, status: "executed" }, ok: true };
   } catch { return { ok: false, reason: "error" }; }
+}
+
+export async function fetchAgentCartExecution(
+  executionId: number,
+  signal?: AbortSignal,
+): Promise<{ data: AgentCartChangeItem[]; ok: true } | ApiFailure> {
+  try {
+    const result = await parseApiResponse(
+      await fetchWithAuth(`/api/v1/agent/cart/executions/${executionId}`, { signal }),
+    );
+    if (!result.ok) return failure(result.status);
+    if (
+      !isRecord(result.data) ||
+      result.data.executionId !== executionId ||
+      !Array.isArray(result.data.items)
+    ) {
+      return { ok: false, reason: "error" };
+    }
+    const items = result.data.items.map(parseCartChangeItem);
+    return items.every((item): item is AgentCartChangeItem => item !== null)
+      ? { data: items, ok: true }
+      : { ok: false, reason: "error" };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
 }
 
 export async function fetchCartProposal(
