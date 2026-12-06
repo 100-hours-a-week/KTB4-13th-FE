@@ -3,7 +3,8 @@ export interface PaymentDraft {
   cartItemIds: number[];
   couponDiscount: number;
   couponId: number | null;
-  isPrepared: boolean;
+  requestKey?: string;
+  pgOrderId?: string;
   point: number;
 }
 
@@ -30,7 +31,10 @@ export function readPaymentDraft(orderKey: string): PaymentDraft | null {
       !isNonNegativeNumber(Reflect.get(value, "point")) ||
       (Reflect.get(value, "couponId") !== null &&
         !Number.isSafeInteger(Reflect.get(value, "couponId"))) ||
-      typeof Reflect.get(value, "isPrepared") !== "boolean" ||
+      (Reflect.get(value, "requestKey") !== undefined &&
+        typeof Reflect.get(value, "requestKey") !== "string") ||
+      (Reflect.get(value, "pgOrderId") !== undefined &&
+        typeof Reflect.get(value, "pgOrderId") !== "string") ||
       !Array.isArray(Reflect.get(value, "cartItemIds")) ||
       !(Reflect.get(value, "cartItemIds") as unknown[]).every(
         (id) => Number.isSafeInteger(id) && Number(id) > 0,
