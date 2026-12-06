@@ -52,6 +52,7 @@ export function getTossClientKey() {
 export async function requestTossPayment(request: {
   amount: number;
   orderKey: string;
+  pgOrderId: string;
   orderName: string;
 }) {
   const clientKey = getTossClientKey();
@@ -60,12 +61,16 @@ export async function requestTossPayment(request: {
   const tossPayments = window.TossPayments;
   if (!tossPayments) throw new Error("Toss SDK unavailable");
   const origin = window.location.origin;
+  const callbackParams = new URLSearchParams({
+    orderKey: request.orderKey,
+    pgOrderId: request.pgOrderId,
+  });
   await tossPayments(clientKey).payment({ customerKey: request.orderKey }).requestPayment({
     amount: { currency: "KRW", value: request.amount },
-    failUrl: `${origin}/payment/fail`,
+    failUrl: `${origin}/payment/fail?${callbackParams}`,
     method: "CARD",
-    orderId: request.orderKey,
+    orderId: request.pgOrderId,
     orderName: request.orderName.slice(0, 100),
-    successUrl: `${origin}/payment/success`,
+    successUrl: `${origin}/payment/success?${callbackParams}`,
   });
 }

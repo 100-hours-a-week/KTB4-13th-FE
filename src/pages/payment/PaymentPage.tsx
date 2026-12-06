@@ -62,7 +62,6 @@ export function PaymentPage() {
     cartItemIds: readCartItemIds(searchParams),
     couponDiscount: readNonNegativeNumber(searchParams, "couponDiscount"),
     couponId: readPositiveInteger(searchParams, "couponId"),
-    isPrepared: false,
     point: readNonNegativeNumber(searchParams, "point"),
   } satisfies PaymentDraft : null);
 
@@ -86,25 +85,32 @@ export function PaymentPage() {
     setIsPaying(true);
     setActionError(null);
 
-    let preparedDraft = draft;
-    if (!draft.isPrepared) {
-      const result = await createPayment({
-        orderKey,
-        useOwnedCouponId: draft.couponId,
-        usePoint: draft.point,
-      });
-      if (!result.ok) {
-        setActionError(result.message ?? "결제를 준비하지 못했어요. 선택한 혜택과 주문 상태를 확인해 주세요");
-        setIsPaying(false);
-        return;
+    const requestKey = draft.requestKey ?? crypto.randomUUID();
+    const requestDraft = { ...draft, requestKey };
+    savePaymentDraft(orderKey, requestDraft);
+    setSavedDraft(requestDraft);
+    const result = await createPayment({
+      orderKey,
+      useOwnedCouponId: draft.couponId,
+      usePoint: draft.point,
+      requestKey,
+    });
+    if (!result.ok) {
+      if (result.code === "E2000" && state.data.status === "CREATED") {
+        const freshDraft = { ...draft, requestKey: undefined, pgOrderId: undefined };
+        savePaymentDraft(orderKey, freshDraft);
+        setSavedDraft(freshDraft);
       }
-      preparedDraft = { ...draft, isPrepared: true };
-      savePaymentDraft(orderKey, preparedDraft);
-      setSavedDraft(preparedDraft);
+      setActionError(result.message ?? "결제를 준비하지 못했어요. 선택한 혜택과 주문 상태를 확인해 주세요");
+      setIsPaying(false);
+      return;
     }
+    const preparedDraft = { ...requestDraft, pgOrderId: result.pgOrderId };
+    savePaymentDraft(orderKey, preparedDraft);
+    setSavedDraft(preparedDraft);
 
     if (preparedDraft.amount === 0) {
-      const result = await confirmPayment(orderKey, "", 0);
+      const result = await confirmPayment(preparedDraft.pgOrderId, "", 0);
       if (result.ok) {
         navigate(`/payment/success?orderKey=${encodeURIComponent(orderKey)}&confirmed=1`, { replace: true });
         return;
@@ -119,7 +125,7 @@ export function PaymentPage() {
       ? `${firstItem} 외 ${state.data.items.length - 1}권`
       : firstItem;
     try {
-      await requestTossPayment({ amount: preparedDraft.amount, orderKey, orderName });
+      await requestTossPayment({ amount: preparedDraft.amount, orderKey, orderName, pgOrderId: preparedDraft.pgOrderId });
     } catch {
       setActionError("결제창을 열지 못했어요. 잠시 후 다시 시도해 주세요");
       setIsPaying(false);
