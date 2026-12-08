@@ -5,9 +5,10 @@ import type {
   CartResponseDto,
 } from "@/features/cart/types/cart";
 
+// "unknown": the server may have added the item, so resending could add it twice.
 export type AddCartItemResult =
   | { ok: true }
-  | { ok: false; reason: "unauthorized" | "stock" | "error" };
+  | { ok: false; reason: "unauthorized" | "stock" | "error" | "unknown" };
 
 export type FetchCartResult =
   | { data: CartResponseDto; ok: true }
@@ -110,9 +111,10 @@ export async function addCartItem(
     if (result.error?.code === "E8001") {
       return { ok: false, reason: "stock" };
     }
-    return { ok: false, reason: "error" };
+    const isRejected = result.status >= 400 && result.status < 500;
+    return { ok: false, reason: isRejected ? "error" : "unknown" };
   } catch {
-    return { ok: false, reason: "error" };
+    return { ok: false, reason: "unknown" };
   }
 }
 
