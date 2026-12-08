@@ -37,6 +37,9 @@ export function QuickCartProvider({ children }: PropsWithChildren) {
       showNotice(item);
     } else if (result.reason === "unauthorized") {
       setIsLoginOpen(true);
+    } else if (result.reason === "unknown") {
+      notifyCartChanged();
+      showNotice("담겼는지 확인하지 못했어요. 장바구니를 확인해 주세요");
     } else {
       showNotice(result.reason === "stock"
         ? "재고가 부족해 장바구니에 담지 못했어요"

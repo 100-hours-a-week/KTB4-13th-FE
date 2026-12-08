@@ -87,6 +87,11 @@ export function ProductDetailPage() {
       retry();
       return false;
     }
+    if (result.reason === "unknown") {
+      notifyCartChanged();
+      showNotice("담겼는지 확인하지 못했어요. 장바구니를 확인해 주세요");
+      return false;
+    }
     showNotice("장바구니에 담지 못했어요. 다시 시도해 주세요");
     return false;
   };
