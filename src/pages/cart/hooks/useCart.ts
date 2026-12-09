@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  clearUnsettledAddRequestKeys,
   deleteCartItem,
   deleteCartItems,
   fetchCart,
@@ -47,6 +48,7 @@ export function useCart() {
         return;
       }
 
+      clearUnsettledAddRequestKeys();
       setStored({
         requestKey,
         state: { items: toCartItemViewModels(result.data), kind: "ready" },

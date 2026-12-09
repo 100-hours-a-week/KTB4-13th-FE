@@ -5,7 +5,7 @@ import type {
   CartResponseDto,
 } from "@/features/cart/types/cart";
 
-// "unknown": the server may have added the item, so resending could add it twice.
+// "unknown": the server may have added the item. Adding again resends the same request key.
 export type AddCartItemResult =
   | { ok: true }
   | { ok: false; reason: "unauthorized" | "stock" | "error" | "unknown" };
@@ -89,18 +89,37 @@ function getFailureReason(status: number) {
   return "error" as const;
 }
 
+// Keys of adds that may already be applied, so adding again is not counted twice.
+const unsettledAddRequestKeys = new Map<string, string>();
+
+// Once the user has seen the cart, adding the same product again is a new request.
+export function clearUnsettledAddRequestKeys() {
+  unsettledAddRequestKeys.clear();
+}
+
 export async function addCartItem(
   productId: number,
   quantity: number,
 ): Promise<AddCartItemResult> {
+  const addition = `${productId}:${quantity}`;
+
   try {
+    const requestKey = unsettledAddRequestKeys.get(addition) ?? crypto.randomUUID();
+    unsettledAddRequestKeys.set(addition, requestKey);
+
     const result = await parseApiResponse(
       await fetchWithAuth("/api/v1/cart/items", {
         body: JSON.stringify({ productId, quantity }),
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
         method: "POST",
       }),
     );
+
+    const isRejected = result.status >= 400 && result.status < 500;
+    // A request resent by the browser can conflict with the original one, which was applied.
+    if (result.ok || (isRejected && result.error?.code !== "CONCURRENT_CHANGE")) {
+      unsettledAddRequestKeys.delete(addition);
+    }
 
     if (result.ok) {
       return { ok: true };
@@ -111,7 +130,6 @@ export async function addCartItem(
     if (result.error?.code === "E8001") {
       return { ok: false, reason: "stock" };
     }
-    const isRejected = result.status >= 400 && result.status < 500;
     return { ok: false, reason: isRejected ? "error" : "unknown" };
   } catch {
     return { ok: false, reason: "unknown" };
