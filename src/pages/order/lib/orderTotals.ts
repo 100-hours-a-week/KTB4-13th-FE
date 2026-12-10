@@ -11,7 +11,10 @@ export interface OrderTotals {
 
 export function getCouponDiscount(coupon: OwnedCoupon | null, subtotal: number) {
   if (coupon?.type === "FIXED_AMOUNT") return coupon.discount;
-  if (coupon?.type === "PERCENT_RATE") return subtotal * coupon.discount;
+  // 정률 할인액의 1원 미만은 버린다. 할인율(소수 둘째 자리)을 정수로 바꿔 곱해 부동소수점 오차로 1원이 덜 빠지지 않게 한다.
+  if (coupon?.type === "PERCENT_RATE") {
+    return Math.floor((subtotal * Math.round(coupon.discount * 100)) / 100);
+  }
   return 0;
 }
 
