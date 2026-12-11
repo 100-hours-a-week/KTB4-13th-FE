@@ -37,6 +37,7 @@ function parseOwnedCoupon(value: unknown): OwnedCoupon | null {
     !COUPON_TYPES.includes(value.type as CouponType) ||
     !isFiniteNumber(value.discount) ||
     !isFiniteNumber(value.minOrderAmount) ||
+    (value.maxDiscountAmount !== undefined && value.maxDiscountAmount !== null && !isFiniteNumber(value.maxDiscountAmount)) ||
     !Number.isSafeInteger(value.maxUseCount) ||
     !Number.isSafeInteger(value.usedCount) ||
     typeof value.expiredAt !== "string"

@@ -17,6 +17,8 @@ export interface OwnedCoupon {
   expiredAt: string;
   /** Owned coupon ID (`owned_coupon.id`), sent as `useOwnedCouponId` on payment. */
   id: number;
+  /** Maximum discount of a percent-rate coupon. `null` or missing means no cap. */
+  maxDiscountAmount?: number | null;
   maxUseCount: number;
   minOrderAmount: number;
   name: string;
