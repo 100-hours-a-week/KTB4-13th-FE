@@ -57,6 +57,7 @@ export function ProductDetailPage() {
     "cart" | "buy-now" | "coupon" | null
   >(null);
   const product = state.kind === "ready" ? state.data : null;
+  const isSoldOut = state.kind === "ready" && state.isSoldOut;
 
   const handleBack = () => {
     if (location.key === "default") {
@@ -187,6 +188,7 @@ export function ProductDetailPage() {
         {product ? (
           <>
             <ProductDetailContent
+              isSoldOut={isSoldOut}
               product={product}
               recommendationReason={recommendationReason}
             />
@@ -216,7 +218,7 @@ export function ProductDetailPage() {
         <PurchaseBar
           isAddingToCart={pendingPurchaseAction === "cart"}
           isBuyingNow={pendingPurchaseAction === "buy-now"}
-          isSoldOut={product.stockQuantity <= 0}
+          isSoldOut={isSoldOut}
           price={product.discountedPrice}
           onAddToCart={handleAddToCart}
           onBuyNow={handleBuyNow}

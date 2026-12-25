@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { fetchProductDetail } from "@/features/product/api/productDetailApi";
+import { fetchProductStock } from "@/features/product/api/productStockApi";
 import type { ProductDetail } from "@/features/product/types/product";
 
 export type ProductDetailState =
   | { kind: "loading" }
-  | { data: ProductDetail; kind: "ready" }
+  | { data: ProductDetail; isSoldOut: boolean; kind: "ready" }
   | { kind: "not-found" }
   | { kind: "error" };
 
@@ -30,7 +31,10 @@ export function useProductDetail(productId: number | null) {
     let isActive = true;
     const controller = new AbortController();
 
-    void fetchProductDetail(productId, controller.signal).then((result) => {
+    void Promise.all([
+      fetchProductDetail(productId, controller.signal),
+      fetchProductStock(productId, controller.signal),
+    ]).then(([result, stockQuantity]) => {
       if (!isActive) {
         return;
       }
@@ -38,7 +42,11 @@ export function useProductDetail(productId: number | null) {
       if (result.ok) {
         setStored({
           requestKey,
-          state: { data: result.data, kind: "ready" },
+          state: {
+            data: result.data,
+            isSoldOut: stockQuantity !== null && stockQuantity <= 0,
+            kind: "ready",
+          },
         });
         return;
       }

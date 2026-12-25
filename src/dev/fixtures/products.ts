@@ -13,23 +13,25 @@ const baseProduct: ProductDetail = {
   reviewCount: 128,
   reviewRate: 4.7,
   salePrice: 20000,
-  stockQuantity: 10,
   thumbnailUrl: null,
 };
 
 export const productPreviewCases = {
   regular: {
+    isSoldOut: false,
     label: "일반",
     product: baseProduct,
   },
   discounted: {
+    isSoldOut: false,
     label: "할인",
     product: { ...baseProduct, discountedPrice: 16000 },
   },
   soldOut: {
+    isSoldOut: true,
     label: "품절",
-    product: { ...baseProduct, discountedPrice: 16000, stockQuantity: 0 },
+    product: { ...baseProduct, discountedPrice: 16000 },
   },
-} satisfies Record<string, { label: string; product: ProductDetail }>;
+} satisfies Record<string, { isSoldOut: boolean; label: string; product: ProductDetail }>;
 
 export type ProductPreviewCase = keyof typeof productPreviewCases;

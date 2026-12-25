@@ -78,8 +78,7 @@ function DetailCoverHero({
   );
 }
 
-function ProductPrice({ product }: { product: ProductDetail }) {
-  const isSoldOut = product.stockQuantity <= 0;
+function ProductPrice({ isSoldOut, product }: { isSoldOut: boolean; product: ProductDetail }) {
   const hasDiscount =
     product.salePrice > 0 && product.discountedPrice < product.salePrice;
   const discountRate = hasDiscount
@@ -189,11 +188,13 @@ function BookDescription({ description }: { description: string | null }) {
 }
 
 interface ProductDetailContentProps {
+  isSoldOut: boolean;
   product: ProductDetail;
   recommendationReason: string | null;
 }
 
 export function ProductDetailContent({
+  isSoldOut,
   product,
   recommendationReason,
 }: ProductDetailContentProps) {
@@ -300,7 +301,7 @@ export function ProductDetailContent({
             </div>
           ) : null}
           <div className="mt-5 border-t border-hairline pt-5">
-            <ProductPrice product={product} />
+            <ProductPrice isSoldOut={isSoldOut} product={product} />
           </div>
         </div>
       </section>

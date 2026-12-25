@@ -29,7 +29,6 @@ export interface ProductDetail {
   reviewCount: number;
   reviewRate: number;
   salePrice: number;
-  stockQuantity: number;
   thumbnailUrl: string | null;
 }
 
