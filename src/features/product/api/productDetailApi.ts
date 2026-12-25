@@ -37,8 +37,7 @@ function parseProductDetail(data: unknown): ProductDetail | null {
     typeof data.salePrice !== "number" ||
     typeof data.discountedPrice !== "number" ||
     typeof data.reviewCount !== "number" ||
-    typeof data.reviewRate !== "number" ||
-    typeof data.stockQuantity !== "number"
+    typeof data.reviewRate !== "number"
     || !Array.isArray(data.couponIds)
     || !data.couponIds.every((id) => Number.isSafeInteger(id) && Number(id) > 0)
   ) {
@@ -58,7 +57,6 @@ function parseProductDetail(data: unknown): ProductDetail | null {
     reviewCount: data.reviewCount,
     reviewRate: data.reviewRate,
     salePrice: data.salePrice,
-    stockQuantity: data.stockQuantity,
     thumbnailUrl: data.thumbnailUrl,
   };
 }
