@@ -7,7 +7,7 @@ import { PurchaseBar } from "@/pages/product/components/PurchaseBar";
 
 export default function DevPreviewApp() {
   const [selectedCase, setSelectedCase] = useState<ProductPreviewCase>("discounted");
-  const { product } = productPreviewCases[selectedCase];
+  const { isSoldOut, product } = productPreviewCases[selectedCase];
 
   return (
     <AppLayout>
@@ -39,12 +39,12 @@ export default function DevPreviewApp() {
           </fieldset>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <ProductDetailContent product={product} recommendationReason={null} />
+          <ProductDetailContent isSoldOut={isSoldOut} product={product} recommendationReason={null} />
         </main>
         <PurchaseBar
           isAddingToCart={false}
           isBuyingNow={false}
-          isSoldOut={product.stockQuantity <= 0}
+          isSoldOut={isSoldOut}
           price={product.discountedPrice}
           onAddToCart={() => window.alert("개발용 미리보기에서는 장바구니를 이용할 수 없습니다.")}
           onBuyNow={() => window.alert("개발용 미리보기에서는 주문을 생성하지 않습니다.")}
